@@ -159,7 +159,7 @@
           <span style="font-size: 1.4rem;">🎯</span>
           <div>
             <div class="dash-scope-title" id="dash-scope-title">Viewing: All Exam Sections (Part A + Part B: 120 Marks)</div>
-            <div class="dash-scope-sub" id="dash-scope-sub">Full Syllabus · 33 Topics · 360 Questions Available (100% Offline)</div>
+            <div class="dash-scope-sub" id="dash-scope-sub">Full Syllabus · 7 Units · 40 Topics · 480 Questions Available (100% Offline)</div>
           </div>
         </div>
         <div style="display: flex; gap: 8px;">
@@ -171,7 +171,7 @@
       <div class="grid-4" style="margin-bottom: 32px;">
         <div class="card">
           <div class="text-muted" style="font-size: 0.85rem;">Topics Mastered</div>
-          <div style="font-size: 2.2rem; font-weight: 700; margin-top: 6px;" id="stat-topics-mastered">0 / 33</div>
+          <div style="font-size: 2.2rem; font-weight: 700; margin-top: 6px;" id="stat-topics-mastered">0 / 40</div>
           <div style="font-size: 0.75rem; color: var(--cyan); margin-top: 4px;" id="stat-topics-sub">Syllabus coverage</div>
         </div>
         <div class="card">
@@ -274,6 +274,29 @@
             <option value="part_a">Part A Only: General & Core Psychology (90 marks)</option>
             <option value="part_b">Part B Only: HRM & I/O Psychology (30 marks)</option>
           </select>
+        </div>
+
+        <div class="grid-2" style="gap: 14px; margin-bottom: 20px;">
+          <div>
+            <label style="display: block; margin-bottom: 8px; font-weight: 600;">Difficulty</label>
+            <select id="arena-difficulty-filter">
+              <option value="all">All Difficulties</option>
+              <option value="moderate">Moderate Only</option>
+              <option value="hard">Hard Only</option>
+            </select>
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 8px; font-weight: 600;">Question Format</label>
+            <select id="arena-qtype-filter">
+              <option value="all">All Formats</option>
+              <option value="vignette">Applied Vignette</option>
+              <option value="multi_statement">Multi-Statement</option>
+              <option value="assertion_reason">Assertion–Reason</option>
+              <option value="matching">Match the Following</option>
+              <option value="calculation">Calculation / DI</option>
+              <option value="concept">Conceptual Discrimination</option>
+            </select>
+          </div>
         </div>
 
         <div style="margin-bottom: 24px;">
@@ -577,7 +600,7 @@
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; flex-wrap: wrap; gap: 16px;">
         <div>
           <h1>📚 Master Question Bank</h1>
-          <p class="text-muted">360 authentic, syllabus-aligned questions across all 7 CHRIST M.Sc. Psychology (HRDM) blueprint units. 100% offline.</p>
+          <p class="text-muted" id="bank-subtitle-desc">480 psychometric-vetted, syllabus-aligned questions across all 7 CHRIST M.Sc. Psychology (HRDM) blueprint units. 100% offline.</p>
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
           <button class="btn btn-cyan" id="bank-btn-add-q">➕ Add Question</button>
@@ -661,14 +684,28 @@
         <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
           <input type="text" id="bank-search" placeholder="🔍 Search questions, concepts, theorists..." style="flex: 1; min-width: 200px;">
           <select id="bank-unit-filter" style="width: auto; min-width: 180px;">
-            <option value="all">All Units (360 Qs)</option>
-            <option value="Basic Psychology">Basic Psychology (90 Qs)</option>
-            <option value="Research Aptitude">Research Aptitude (45 Qs)</option>
-            <option value="Ethical Concerns">Ethical Concerns (45 Qs)</option>
-            <option value="General Aptitude">General Aptitude (45 Qs)</option>
-            <option value="Current Affairs & GK">Current Affairs & GK (45 Qs)</option>
-            <option value="Human Resource Management">Human Resource Management (45 Qs)</option>
-            <option value="I/O Psychology">I/O Psychology (45 Qs)</option>
+            <option value="all">All Units (480 Qs)</option>
+            <option value="Basic Psychology">Basic Psychology (120 Qs)</option>
+            <option value="Research Aptitude">Research Aptitude (60 Qs)</option>
+            <option value="Ethical Concerns">Ethical Concerns (60 Qs)</option>
+            <option value="General Aptitude">General Aptitude (60 Qs)</option>
+            <option value="Current Affairs & GK">Current Affairs & GK (60 Qs)</option>
+            <option value="Human Resource Management">Human Resource Management (60 Qs)</option>
+            <option value="I/O Psychology">I/O Psychology (60 Qs)</option>
+          </select>
+          <select id="bank-difficulty-filter" style="width: auto; min-width: 135px;">
+            <option value="all">All Difficulties</option>
+            <option value="moderate">Moderate</option>
+            <option value="hard">Hard</option>
+          </select>
+          <select id="bank-qtype-filter" style="width: auto; min-width: 155px;">
+            <option value="all">All Formats</option>
+            <option value="vignette">Applied Vignette</option>
+            <option value="multi_statement">Multi-Statement</option>
+            <option value="assertion_reason">Assertion–Reason</option>
+            <option value="matching">Match Following</option>
+            <option value="calculation">Calculation / DI</option>
+            <option value="concept">Concept / Theory</option>
           </select>
           <select id="bank-source-filter" style="width: auto; min-width: 140px;">
             <option value="all">All Sources</option>
@@ -677,11 +714,11 @@
           </select>
         </div>
         <div style="display: flex; gap: 14px; margin-top: 12px; font-size: 0.82rem; color: var(--text-muted); flex-wrap: wrap;">
-          <span>Showing: <strong id="bank-count-showing" style="color: var(--cyan);">360</strong> questions</span>
+          <span>Showing: <strong id="bank-count-showing" style="color: var(--cyan);">480</strong> questions</span>
           <span>•</span>
-          <span>Part A: <strong>270</strong></span>
+          <span>Part A: <strong id="bank-part-a-count">360</strong></span>
           <span>•</span>
-          <span>Part B: <strong>90</strong></span>
+          <span>Part B: <strong id="bank-part-b-count">120</strong></span>
           <span>•</span>
           <span id="bank-custom-count-tag">Custom: <strong>0</strong></span>
         </div>
@@ -717,9 +754,10 @@
         <div style="margin-bottom: 16px;">
           <label class="text-muted" style="display: block; margin-bottom: 6px; font-size: 0.85rem;">Gemini Model</label>
           <select id="setting-model" style="font-size: 0.9rem;">
-            <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash (Recommended - Fastest & Latest)</option>
-            <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-            <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+            <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash (Recommended — Fastest &amp; Latest)</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (High Quota / Ultra Fast)</option>
+            <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Deep Reasoning)</option>
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash (Legacy Stable)</option>
           </select>
         </div>
         <div style="margin-bottom: 16px;">

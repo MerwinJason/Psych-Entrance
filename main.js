@@ -64,7 +64,7 @@ function refreshAllQuestions() {
   allQuestions = [...(window.SEED_MCQS || []), ...custom];
 }
 
-// Global Questions Pool (360 Curated Seed MCQs + Any Custom User Added Questions)
+// Global Questions Pool (480 Curated Seed MCQs + Any Custom User Added Questions)
 let allQuestions = [...(window.SEED_MCQS || []), ...getCustomQuestions()];
 
 // --- 2. INITIALIZATION ---
@@ -304,7 +304,10 @@ function renderDashboard() {
 
   const topicsSub = document.getElementById('stat-topics-sub');
   if (topicsSub) {
-    topicsSub.innerText = activePart === 'all' ? 'All 33 topics' : activePart === 'A' ? 'Part A (23 topics)' : 'Part B (10 topics)';
+    const allKeys = Object.keys(conceptsMap);
+    const partACnt = allKeys.filter(id => conceptsMap[id].part === 'A').length;
+    const partBCnt = allKeys.filter(id => conceptsMap[id].part === 'B').length;
+    topicsSub.innerText = activePart === 'all' ? `All ${allKeys.length} topics` : activePart === 'A' ? `Part A (${partACnt} topics)` : `Part B (${partBCnt} topics)`;
   }
 
   // Due flashcards count
@@ -508,7 +511,7 @@ async function handleHubAIGenerate() {
 
   try {
     showToast(`Generating 5 new MCQs for ${topic.title}...`, 'info');
-    const newQs = await AI_SERVICE.generateTopicMCQs(topic.title, topic.unit, 5);
+    const newQs = await AI_SERVICE.generateTopicMCQs(topic.title, topic.unit, 5, 'moderate', topic.part);
     newQs.forEach(q => {
       q.topic = appState.activeTopicId;
       allQuestions.push(q);
@@ -563,9 +566,30 @@ function startTopicDrill(topicId) {
 }
 window.startTopicDrill = startTopicDrill;
 
+const QTYPE_LABELS = {
+  vignette: 'Vignette',
+  concept: 'Concept',
+  multi_statement: 'Multi-Statement',
+  assertion_reason: 'Assertion–Reason',
+  matching: 'Matching',
+  calculation: 'Calculation'
+};
+
+function formatQMeta(q) {
+  const diffLabel = q.difficulty === 'hard' ? 'Hard' : 'Moderate';
+  const typeLabel = QTYPE_LABELS[q.qType] || 'MCQ';
+  return { diffLabel, typeLabel };
+}
+
 function quickStartDrill(count = 10) {
   switchView('arena');
-  document.getElementById('arena-scope-select').value = 'all';
+  const scopeVal = appState.activePart === 'A' ? 'part_a' : appState.activePart === 'B' ? 'part_b' : 'all';
+  const scopeSel = document.getElementById('arena-scope-select');
+  if (scopeSel) scopeSel.value = scopeVal;
+  const diffSel = document.getElementById('arena-difficulty-filter');
+  if (diffSel) diffSel.value = 'all';
+  const typeSel = document.getElementById('arena-qtype-filter');
+  if (typeSel) typeSel.value = 'all';
   document.getElementById('arena-num-slider').value = count;
   document.getElementById('arena-num-display').innerText = count;
   startArenaSession();
@@ -574,6 +598,8 @@ window.quickStartDrill = quickStartDrill;
 
 function startArenaSession() {
   const scope = document.getElementById('arena-scope-select').value;
+  const diffFilter = document.getElementById('arena-difficulty-filter')?.value || 'all';
+  const qTypeFilter = document.getElementById('arena-qtype-filter')?.value || 'all';
   const count = parseInt(document.getElementById('arena-num-slider').value, 10);
   const activeModeCard = document.querySelector('.arena-mode-card.active');
   const mode = activeModeCard ? activeModeCard.dataset.mode : 'immediate';
@@ -587,9 +613,15 @@ function startArenaSession() {
   } else if (scope !== 'all') {
     pool = pool.filter(q => q.topic === scope);
   }
+  if (diffFilter !== 'all') {
+    pool = pool.filter(q => (q.difficulty || 'moderate') === diffFilter);
+  }
+  if (qTypeFilter !== 'all') {
+    pool = pool.filter(q => (q.qType || 'vignette') === qTypeFilter);
+  }
 
   if (pool.length === 0) {
-    showToast('No questions found for this topic yet. Generate some with AI!', 'error');
+    showToast('No questions match the selected filters. Try broadening Scope, Difficulty, or Format.', 'error');
     return;
   }
 
@@ -619,7 +651,8 @@ function renderArenaQuestion() {
 
   const conceptsMap = window.SEED_CONCEPTS || {};
   const topicTitle = conceptsMap[q.topic]?.title || q.unit || 'General';
-  document.getElementById('arena-q-badge').innerText = `PART ${q.part || 'A'} · ${topicTitle.toUpperCase()}`;
+  const { diffLabel, typeLabel } = formatQMeta(q);
+  document.getElementById('arena-q-badge').innerText = `PART ${q.part || 'A'} · ${topicTitle.toUpperCase()} · ${diffLabel.toUpperCase()} · ${typeLabel.toUpperCase()}`;
 
   const optsContainer = document.getElementById('arena-options-container');
   optsContainer.innerHTML = '';
@@ -1168,6 +1201,28 @@ let mockState = {
   timerInterval: null
 };
 
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function prioritizeByUnattempted(questions) {
+  const unseen = [];
+  const weak = [];
+  const mastered = [];
+  questions.forEach(q => {
+    const prog = appState.questionProgress[q.id];
+    if (!prog) unseen.push(q);
+    else if (!prog.isCorrect) weak.push(q);
+    else mastered.push(q);
+  });
+  return [...shuffleArray(unseen), ...shuffleArray(weak), ...shuffleArray(mastered)];
+}
+
 function startMockExam() {
   // Construct 120 Questions proportionally according to official CHRIST entrance blueprint:
   // Part A: Basic Psych (30), Research (15), Ethics (15), Aptitude (15), GK (15) = 90
@@ -1183,23 +1238,38 @@ function startMockExam() {
   ];
 
   let mock120 = [];
+  const usedIds = new Set();
 
   blueprintQuotas.forEach(quota => {
-    let unitQuestions = allQuestions.filter(q => q.unit === quota.unit);
-    // Shuffle unit pool
-    unitQuestions.sort(() => Math.random() - 0.5);
+    const unitQuestions = allQuestions.filter(q => q.unit === quota.unit);
+    const byTopic = new Map();
+    unitQuestions.forEach(q => {
+      if (!byTopic.has(q.topic)) byTopic.set(q.topic, []);
+      byTopic.get(q.topic).push(q);
+    });
 
-    let picked = [];
-    if (unitQuestions.length >= quota.count) {
-      picked = unitQuestions.slice(0, quota.count);
-    } else if (unitQuestions.length > 0) {
-      while (picked.length < quota.count) {
-        for (let q of unitQuestions) {
+    // Prioritize unseen questions round-robin across topics first so 4 mocks cover 480/480 unique Qs
+    const topicGroups = shuffleArray([...byTopic.values()]);
+    const unseenBuckets = topicGroups.map(b => shuffleArray(b.filter(q => !appState.questionProgress[q.id])));
+    const seenBuckets = topicGroups.map(b => prioritizeByUnattempted(b.filter(q => appState.questionProgress[q.id])));
+    const picked = [];
+
+    const drawRoundRobin = (buckets) => {
+      let round = 0;
+      while (picked.length < quota.count && buckets.some(b => round < b.length)) {
+        for (const bucket of buckets) {
           if (picked.length >= quota.count) break;
-          picked.push(q);
+          if (round < bucket.length && !usedIds.has(bucket[round].id)) {
+            usedIds.add(bucket[round].id);
+            picked.push(bucket[round]);
+          }
         }
+        round++;
       }
-    }
+    };
+
+    drawRoundRobin(unseenBuckets);
+    if (picked.length < quota.count) drawRoundRobin(seenBuckets);
     mock120.push(...picked);
   });
 
@@ -1254,7 +1324,8 @@ function renderMockQuestion() {
 
   const conceptsMap = window.SEED_CONCEPTS || {};
   const topicTitle = conceptsMap[q.topic]?.title || q.unit || 'General';
-  document.getElementById('mock-section-tag').innerText = `Part ${q.part || 'A'} · ${topicTitle}`;
+  const { diffLabel, typeLabel } = formatQMeta(q);
+  document.getElementById('mock-section-tag').innerText = `Part ${q.part || 'A'} · ${topicTitle} · ${diffLabel} · ${typeLabel}`;
 
   const container = document.getElementById('mock-options-container');
   container.innerHTML = '';
@@ -1571,6 +1642,8 @@ function initBankControls() {
   const btnRunImport = document.getElementById('bank-run-import');
   const searchInput = document.getElementById('bank-search');
   const unitFilter = document.getElementById('bank-unit-filter');
+  const diffFilter = document.getElementById('bank-difficulty-filter');
+  const qTypeFilter = document.getElementById('bank-qtype-filter');
   const sourceFilter = document.getElementById('bank-source-filter');
 
   if (btnAdd) {
@@ -1594,6 +1667,8 @@ function initBankControls() {
 
   if (searchInput) searchInput.addEventListener('input', renderBankQuestions);
   if (unitFilter) unitFilter.addEventListener('change', renderBankQuestions);
+  if (diffFilter) diffFilter.addEventListener('change', renderBankQuestions);
+  if (qTypeFilter) qTypeFilter.addEventListener('change', renderBankQuestions);
   if (sourceFilter) sourceFilter.addEventListener('change', renderBankQuestions);
 
   if (btnSaveQ) btnSaveQ.addEventListener('click', saveNewCustomQuestion);
@@ -1635,14 +1710,39 @@ function populateBankUnitAndTopics() {
 function renderBankQuestions() {
   refreshAllQuestions();
   const search = document.getElementById('bank-search')?.value.toLowerCase().trim() || '';
-  const unitFilter = document.getElementById('bank-unit-filter')?.value || 'all';
+  const unitFilterEl = document.getElementById('bank-unit-filter');
+  const unitFilter = unitFilterEl?.value || 'all';
+  const diffFilter = document.getElementById('bank-difficulty-filter')?.value || 'all';
+  const qTypeFilter = document.getElementById('bank-qtype-filter')?.value || 'all';
   const sourceFilter = document.getElementById('bank-source-filter')?.value || 'all';
+
+  if (unitFilterEl) {
+    Array.from(unitFilterEl.options).forEach(opt => {
+      if (opt.value === 'all') {
+        opt.textContent = `All Units (${allQuestions.length} Qs)`;
+      } else {
+        const uCount = allQuestions.filter(q => q.unit === opt.value).length;
+        opt.textContent = `${opt.value} (${uCount} Qs)`;
+      }
+    });
+  }
 
   const customList = getCustomQuestions();
   const customIds = new Set(customList.map(q => q.id));
 
+  const subtitleEl = document.getElementById('bank-subtitle-desc');
+  if (subtitleEl) {
+    subtitleEl.innerText = `${allQuestions.length} psychometric-vetted, syllabus-aligned questions across all 7 CHRIST M.Sc. Psychology (HRDM) blueprint units. 100% offline.`;
+  }
+  const partACountEl = document.getElementById('bank-part-a-count');
+  const partBCountEl = document.getElementById('bank-part-b-count');
+  if (partACountEl) partACountEl.innerText = allQuestions.filter(q => q.part === 'A').length;
+  if (partBCountEl) partBCountEl.innerText = allQuestions.filter(q => q.part === 'B').length;
+
   let filtered = allQuestions.filter(q => {
     if (unitFilter !== 'all' && q.unit !== unitFilter) return false;
+    if (diffFilter !== 'all' && (q.difficulty || 'moderate') !== diffFilter) return false;
+    if (qTypeFilter !== 'all' && (q.qType || 'vignette') !== qTypeFilter) return false;
     if (sourceFilter === 'custom' && !customIds.has(q.id)) return false;
     if (sourceFilter === 'seed' && customIds.has(q.id)) return false;
     if (search) {
@@ -1689,17 +1789,20 @@ function renderBankQuestions() {
       `;
     });
 
+    const { diffLabel, typeLabel } = formatQMeta(q);
     card.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
         <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <span style="font-size: 0.72rem; font-family: var(--font-mono); color: var(--cyan); background: var(--badge-bg); padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border-color);">#${q.id}</span>
           <span class="term-tag" style="font-size: 0.72rem; padding: 2px 8px;">Part ${q.part || 'A'} · ${q.unit}</span>
+          <span style="font-size: 0.72rem; font-family: var(--font-mono); color: ${diffLabel === 'Hard' ? 'var(--yellow)' : 'var(--text-muted)'}; background: var(--badge-bg); padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border-color);">${diffLabel}</span>
+          <span style="font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-muted); background: var(--badge-bg); padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border-color);">${typeLabel}</span>
           <span style="font-size: 0.72rem; color: var(--text-muted);">${q.topic}</span>
           ${isCustom ? '<span style="font-size: 0.7rem; background: rgba(34, 197, 94, 0.2); color: var(--green); padding: 1px 6px; border-radius: 4px;">Custom Added</span>' : ''}
         </div>
         ${isCustom ? `<button class="btn btn-danger" style="padding: 2px 8px; font-size: 0.75rem;" onclick="deleteCustomQuestion('${q.id}')">Delete</button>` : ''}
       </div>
-      <div style="font-size: 0.98rem; font-weight: 500; margin-bottom: 12px; line-height: 1.5; color: var(--text-main);">${q.question}</div>
+      <div style="font-size: 0.98rem; font-weight: 500; margin-bottom: 12px; line-height: 1.5; color: var(--text-main); white-space: pre-line;">${q.question}</div>
       <div style="margin-bottom: 12px;">${optionsHtml}</div>
       ${q.explanation ? `
         <div class="bank-explanation-box">
@@ -1733,6 +1836,8 @@ function saveNewCustomQuestion() {
     topic,
     unit,
     part,
+    difficulty: 'moderate',
+    qType: 'concept',
     question,
     options: { a: optA, b: optB, c: optC, d: optD },
     answer,
@@ -1811,6 +1916,8 @@ function runBulkImportQuestions() {
           topic: topicMatch ? topicMatch[1].trim() : "history_schools",
           unit: unit,
           part: part,
+          difficulty: "moderate",
+          qType: "concept",
           question: qMatch[1].trim(),
           options: {
             a: aMatch[1].trim(),

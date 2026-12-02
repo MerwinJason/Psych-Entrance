@@ -7,9 +7,11 @@ const AI_CONFIG = {
   endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/'
 };
 
-// Helper to get active model (allows user customization via Settings)
+// Helper to get active model (normalizes retired 1.5-flash values in localStorage)
 function getActiveGeminiModel() {
-  return localStorage.getItem('christ_psych_gemini_model') || AI_CONFIG.model;
+  const saved = localStorage.getItem('christ_psych_gemini_model');
+  if (!saved || saved === 'gemini-1.5-flash') return AI_CONFIG.model;
+  return saved;
 }
 
 // Helper to get active API key
@@ -54,30 +56,34 @@ async function callGeminiRaw(prompt, temperature = 0.5) {
 }
 
 // 1. Generate on-demand MCQs for a specific topic
-async function generateTopicMCQs(topicTitle, unitName, count = 5, difficulty = "moderate") {
+async function generateTopicMCQs(topicTitle, unitName, count = 5, difficulty = "moderate", part = null) {
+  const resolvedPart = part || ((unitName === "Human Resource Management" || unitName === "I/O Psychology") ? "B" : "A");
+  const validQTypes = ["vignette", "concept", "multi_statement", "assertion_reason", "matching", "calculation"];
   const prompt = `
-You are an expert psychometrics question writer for the CHRIST University M.Sc. Psychology (Human Resource Development & Management) Entrance Exam.
-Generate exactly ${count} realistic, challenging multiple-choice questions on:
+You are a senior psychometrician and paper-setter for the CHRIST University M.Sc. Psychology (Human Resource Development & Management) Entrance Exam (120 MCQs, +1 / -0.25 negative marking).
+Generate exactly ${count} postgraduate-rigor multiple-choice questions on:
 Topic: "${topicTitle}"
-Unit: "${unitName}"
+Unit: "${unitName}" (Part ${resolvedPart})
 Difficulty Level: ${difficulty}
 
-Criteria:
-1. Questions must test conceptual understanding, application to workplace/human behavior, or theoretical discrimination (not trivial trivia).
-2. Exactly four distinct options labeled 'a', 'b', 'c', 'd'.
-3. One unequivocally correct answer.
-4. Distractors must represent common psychological misconceptions.
-5. Provide a clear, 2-3 sentence educational explanation for why the answer is correct and why common distractors fail.
+Mandatory Psychometric Item-Writing Laws:
+1. ZERO LENGTH BIAS: All 4 options (a, b, c, d) MUST share parallel grammar and comparable character length (correct option <= 1.25x average distractor length). Never put parenthetical hints/definitions inside only the correct option.
+2. ZERO ABSURD DISTRACTORS: Every distractor must be a genuine, plausible psychological/HR/ethical theory, construct, parameter, or calculation trap a prepared candidate might confuse with the key.
+3. NO BROKEN OPTION REFS: Never write "Both a and b" or "All of the above". For multi-statement items, put numbered statements I–IV inside "question" and use clean options ("I and III only", "I, II, and III only", etc.).
+4. BLOOM RIGOR: Favor applied clinical/experimental/ethical/HR vignettes (2-4 sentences) and higher-order formats (Assertion-Reason, Multi-Statement, Matching, Calculation) over direct definition recall.
+5. BALANCED KEYS & DISTRACTOR-AWARE EXPLANATIONS: Vary correct answers evenly across a, b, c, d. Each explanation (2-3 sentences) must explain WHY the right answer holds AND WHY tempting distractors fail—without citing option letters like "Option (b)".
 
 OUTPUT REQUIREMENT:
-Return ONLY a valid JSON array of objects. Do NOT wrap in markdown \`\`\`json or add introductory prose.
+Return ONLY a valid JSON array of objects. Do NOT wrap in markdown \`\`\`json or add prose.
 Schema:
 [
   {
     "id": "ai_gen_${Date.now()}_1",
     "topic": "topic_id",
     "unit": "${unitName}",
-    "part": "A",
+    "part": "${resolvedPart}",
+    "difficulty": "${difficulty}",
+    "qType": "vignette",
     "question": "Question text here?",
     "options": {
       "a": "Option A text",
@@ -86,7 +92,7 @@ Schema:
       "d": "Option D text"
     },
     "answer": "b",
-    "explanation": "Detailed explanation here."
+    "explanation": "Distractor-aware explanation here."
   }
 ]
 `;
@@ -101,7 +107,14 @@ Schema:
   try {
     const parsed = JSON.parse(cleanJson);
     if (Array.isArray(parsed)) {
-      return parsed;
+      return parsed.map((q, idx) => ({
+        ...q,
+        id: q.id || `ai_gen_${Date.now()}_${idx + 1}`,
+        unit: q.unit || unitName,
+        part: q.part || resolvedPart,
+        difficulty: (q.difficulty === 'hard' || q.difficulty === 'moderate') ? q.difficulty : difficulty,
+        qType: validQTypes.includes(q.qType) ? q.qType : 'vignette'
+      }));
     }
     throw new Error("Response was not a JSON array.");
   } catch (err) {
